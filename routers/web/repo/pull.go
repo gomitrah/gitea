@@ -259,6 +259,7 @@ type pullMergeBoxData struct {
 	hasOpenDependencies    bool
 	hasPermToMerge         bool
 	mergeSigningError      error
+	mergeSigningInfo       template.HTML // informational only, signing is not required by branch protection
 	mergeBlockers          []template.HTML
 
 	ShowUpdatePullInfo  bool
