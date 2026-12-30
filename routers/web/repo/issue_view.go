@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 
+	asymkey_model "gitea.dev/models/asymkey"
 	"gitea.dev/models/db"
 	git_model "gitea.dev/models/git"
 	issues_model "gitea.dev/models/issues"
@@ -481,18 +482,32 @@ func prepareIssueViewSidebarDependency(ctx *context.Context, issue *issues_model
 }
 
 func (prInfo *pullRequestViewInfo) prepareMergeBoxCommitSigning(ctx *context.Context) {
+	if ctx.Doer == nil {
+		return
+	}
 	pull := prInfo.issue.PullRequest
 	data := prInfo.MergeBoxData
 
-	pb := prInfo.ProtectedBranchRule
-	if pb == nil || !pb.RequireSignedCommits || ctx.Doer == nil {
+	requireSigned := prInfo.ProtectedBranchRule != nil && prInfo.ProtectedBranchRule.RequireSignedCommits
+	if !requireSigned && !data.hasPermToMerge { // the optional-signing info is only shown to users who can merge
 		return
 	}
 
-	_, _, _, err := asymkey_service.SignMerge(ctx, pull, ctx.Doer, ctx.Repo.GitRepo, pull.BaseBranch, pull.GetGitHeadRefName())
-	data.mergeSigningError = err
+	sign, key, _, err := asymkey_service.SignMerge(ctx, pull, ctx.Doer, ctx.Repo.GitRepo, pull.BaseBranch, pull.GetGitHeadRefName())
 	if err != nil && !asymkey_service.IsErrWontSign(err) && !errors.Is(err, util.ErrNotExist) {
 		log.Error("Error whilst checking if could sign pr %d in repo %s. Error: %v", pull.ID, pull.BaseRepo.FullName(), err)
+	}
+
+	if requireSigned {
+		data.mergeSigningError = err
+		return
+	}
+
+	// signing is optional here: only tell the user, never block the merge
+	if sign {
+		data.mergeSigningInfo = ctx.Locale.Tr("repo.signing.will_sign", asymkey_model.GetDisplaySigningKey(key))
+	} else if errWontSign, ok := err.(*asymkey_service.ErrWontSign); ok {
+		data.mergeSigningInfo = ctx.Locale.Tr("repo.signing.wont_sign." + string(errWontSign.Reason))
 	}
 }
 

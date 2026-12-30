@@ -69,6 +69,9 @@ func (prInfo *pullRequestViewInfo) prepareMergeBoxSections(ctx *context.Context)
 		section.StatusIcon, section.StatusIconClass, section.SectionTitle = "octicon-check", "tw-bg-green", ctx.Locale.Tr("repo.pulls.no_conflicts")
 		section.SectionDetails = []template.HTML{ctx.Locale.Tr("repo.pulls.can_auto_merge_desc")}
 	}
+	if data.mergeSigningInfo != "" && pull.IsStatusMergeable() {
+		section.SectionDetails = append(section.SectionDetails, data.mergeSigningInfo)
+	}
 	data.MergeSection = section
 
 	if prInfo.workInProgressPrefix != "" {

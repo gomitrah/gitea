@@ -657,6 +657,18 @@ func TestFastForwardOnlyMergeWithRequiredSignedCommits(t *testing.T) {
 		pb.RequireSignedCommits = false
 		require.NoError(t, git_model.UpdateProtectBranch(t.Context(), repo1, pb, git_model.WhitelistOptions{}))
 
+		t.Run("optional-signing/merge-box-info", func(t *testing.T) {
+			resp := session.MakeRequest(t, NewRequest(t, http.MethodGet, "/user1/repo1/pulls/"+prIndex), http.StatusOK)
+			htmlDoc := NewHTMLParser(t, resp.Body)
+			wontSignInfo := translation.NewLocale("en-US").TrString("repo.signing.wont_sign.nokey")
+			assert.Equal(t, 1, htmlDoc.Find(`.pull-merge-box .merge-box-detail:contains("`+wontSignInfo+`")`).Length())
+
+			// a user without merge permission gets no signing info
+			resp = loginUser(t, "user2").MakeRequest(t, NewRequest(t, http.MethodGet, "/user1/repo1/pulls/"+prIndex), http.StatusOK)
+			htmlDoc = NewHTMLParser(t, resp.Body)
+			assert.Equal(t, 0, htmlDoc.Find(`.pull-merge-box .merge-box-detail:contains("`+wontSignInfo+`")`).Length())
+		})
+
 		require.NoError(t, pull_service.Merge(t.Context(), pr.ID, user1, repo_model.MergeStyleFastForwardOnly, "", "FAST-FORWARD-ONLY", false))
 	})
 }
